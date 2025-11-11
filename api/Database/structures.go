@@ -1,0 +1,55 @@
+package Db
+
+import (
+	"Svelgok-API/Environment"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
+
+type GroupType uint8
+
+const (
+	GroupUser  GroupType = 0x00
+	GroupAdmin GroupType = 0xFF
+)
+
+// Defines the schema of a user.
+type User struct {
+	ID       *bson.ObjectID `json:"id,omitempty" bson:"_id,omitempty"`
+	Username string         `json:"username" bson:"username"`
+	Password string         `json:"password,omitempty" bson:"password,omitempty"`
+	Group    GroupType      `json:"group" bson:"group"`
+}
+
+// A record that holds an ID used to identify the
+// specific session, and field `TargetUser` which
+// the session aims to.
+//
+// `CreatedAt`: For MongoDB index to remove it after
+//
+//	a pre-defined amount of time.
+type Session struct {
+	ID         *bson.ObjectID `json:"_id,omitempty" bson:"_id,omitempty"`
+	TargetUser *bson.ObjectID `json:"targetUser,omitempty" bson:"targetUser,omitempty"`
+	CreatedAt  time.Time      `json:"createdAt,omitempty" bson:"createdAt,omitempty"`
+}
+
+type UserJWTClaim struct {
+	SessionID string    `json:"sessionID,omitempty"`
+	UserID    string    `json:"userID,omitempty"`
+	Username  string    `json:"username"`
+	Group     GroupType `json:"group"`
+	jwt.RegisteredClaims
+}
+
+func (c *UserJWTClaim) Expired() bool {
+	if Environment.STRICT_SESSION_CONSISTENCY {
+		if time.Now().After(c.IssuedAt.Time.Add(Environment.JWT_TOKEN_LIFESPAN + Environment.STRICT_SESSION_CONSISTENCY_OFFSET)) {
+			return true
+		}
+	}
+
+	return time.Now().After(c.ExpiresAt.Time)
+}
